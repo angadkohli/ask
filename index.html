@@ -170,8 +170,9 @@
   </div>
 </footer>
 
-<script src="assets/js/products.js"></script>
-<script>
+<script type="module" src="assets/js/products.js"></script>
+<script type="module">
+  import { suitcaseSVG } from './assets/js/products.js';
   // hero suitcase
   document.getElementById('heroSuitcase').innerHTML = suitcaseSVG('#e4572e', '#ffd9c9');
   // mobile menu
