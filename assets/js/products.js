@@ -1,7 +1,9 @@
 /* Shared data + the reusable suitcase SVG used across the site */
 
+import { inr } from './lib/format.js';
+
 // Returns an inline SVG of a suitcase in the given colour.
-function suitcaseSVG(color, accent){
+export function suitcaseSVG(color, accent){
   accent = accent || '#ffffff';
   return `
   <svg viewBox="0 0 200 230" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Suitcase">
@@ -29,7 +31,7 @@ function suitcaseSVG(color, accent){
   </svg>`;
 }
 
-const PRODUCTS = [
+export const PRODUCTS = [
   { name:'Yatri Cabin 55', tag:'Bestseller', color:'#e4572e', accent:'#ffd9c9',
     desc:'Lightweight 8-spinner cabin bag. Carry-on approved on IndiGo, Air India & Vistara.',
     price:4499, mrp:6999 },
@@ -49,8 +51,6 @@ const PRODUCTS = [
     desc:'15.6" padded, water-resistant, USB port. Monogram your initials.',
     price:2499, mrp:3499 },
 ];
-
-function inr(n){ return '₹' + n.toLocaleString('en-IN'); }
 
 // Render the product grid if a #product-grid element exists on the page.
 document.addEventListener('DOMContentLoaded', function(){

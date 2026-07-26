@@ -1,4 +1,9 @@
 /* ===== Yatri Personalisation Studio — live canvas preview ===== */
+import { inr } from './lib/format.js';
+import { shade } from './lib/color.js';
+import { geo } from './lib/geometry.js';
+import { calcTotal } from './lib/pricing.js';
+
 (function(){
   const canvas = document.getElementById('bagCanvas');
   const ctx = canvas.getContext('2d');
@@ -93,7 +98,6 @@
   });
 
   // ---- Pricing ----
-  function inr(n){ return '₹' + n.toLocaleString('en-IN'); }
   function updatePrice(){
     const hasName = state.name.trim().length>0;
     const hasTheme = state.theme!=='none';
@@ -101,7 +105,7 @@
     document.getElementById('rowName').style.display  = hasName ? 'flex':'none';
     document.getElementById('rowTheme').style.display = hasTheme? 'flex':'none';
     document.getElementById('rowImg').style.display   = hasImg ? 'flex':'none';
-    let total = state.base + (hasName?299:0) + (hasTheme?499:0) + (hasImg?399:0);
+    const total = calcTotal(state.base, { hasName, hasTheme, hasImage: hasImg });
     document.getElementById('pBase').textContent  = inr(state.base);
     document.getElementById('pTotal').textContent = inr(total);
     return total;
@@ -118,26 +122,9 @@
     ctx.arcTo(x,y,x+w,y,r);
     ctx.closePath();
   }
-  function shade(hex, amt){
-    const n = parseInt(hex.slice(1),16);
-    let r=(n>>16)+amt, g=((n>>8)&255)+amt, b=(n&255)+amt;
-    r=Math.max(0,Math.min(255,r)); g=Math.max(0,Math.min(255,g)); b=Math.max(0,Math.min(255,b));
-    return 'rgb('+r+','+g+','+b+')';
-  }
-
-  // Bag geometry depends on type
-  function geo(){
-    switch(state.bag){
-      case 'checkin': return {x:150,y:120,w:300,h:440,r:46};
-      case 'duffel' : return {x:110,y:230,w:380,h:230,r:90};
-      case 'kids'   : return {x:170,y:150,w:260,h:380,r:50};
-      default       : return {x:160,y:130,w:280,h:420,r:44}; // cabin
-    }
-  }
-
   function draw(){
     ctx.clearRect(0,0,W,H);
-    const g = geo();
+    const g = geo(state.bag);
 
     // ---- handle (telescopic) ----
     if(state.bag!=='duffel'){
