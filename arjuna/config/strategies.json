@@ -1,11 +1,11 @@
 {
   "strategies": [
-    { "strategy_id": "LT_VALUE", "name": "Long-term value", "book": "INVEST", "horizon_floor_days": 365, "max_mode": "OBSERVE", "rules_ref": "memos" },
-    { "strategy_id": "QUALITY_COMPOUNDER", "name": "Quality compounder", "book": "INVEST", "horizon_floor_days": 365, "max_mode": "OBSERVE", "rules_ref": "memos" },
-    { "strategy_id": "EVENT_DRIVEN", "name": "Event driven", "book": "INVEST", "horizon_floor_days": 30, "max_mode": "OBSERVE", "rules_ref": "memos" },
-    { "strategy_id": "SPECIAL_SITUATION", "name": "Special situation", "book": "INVEST", "horizon_floor_days": 90, "max_mode": "OBSERVE", "rules_ref": "memos" },
-    { "strategy_id": "SWING_MOMENTUM", "name": "Swing momentum", "book": "TRADE", "horizon_floor_days": 7, "max_mode": "PAPER", "rules_ref": "setups" },
-    { "strategy_id": "MEAN_REVERSION", "name": "Mean reversion", "book": "TRADE", "horizon_floor_days": 7, "max_mode": "PAPER", "rules_ref": "setups" }
+    { "strategy_id": "LT_VALUE", "name": "Long-term value", "book": "INVEST", "horizon_floor_days": 365, "max_mode": "LIVE_SIGNAL", "rules_ref": "memos", "memo_symbols": ["M&M"] },
+    { "strategy_id": "QUALITY_COMPOUNDER", "name": "Quality compounder", "book": "INVEST", "horizon_floor_days": 365, "max_mode": "LIVE_SIGNAL", "rules_ref": "memos", "memo_symbols": [] },
+    { "strategy_id": "EVENT_DRIVEN", "name": "Event driven", "book": "INVEST", "horizon_floor_days": 30, "max_mode": "LIVE_SIGNAL", "rules_ref": "memos", "memo_symbols": [] },
+    { "strategy_id": "SPECIAL_SITUATION", "name": "Special situation", "book": "INVEST", "horizon_floor_days": 90, "max_mode": "LIVE_SIGNAL", "rules_ref": "memos", "memo_symbols": [] },
+    { "strategy_id": "SWING_MOMENTUM", "name": "Swing momentum", "book": "TRADE", "horizon_floor_days": 7, "max_mode": "PAPER", "rules_ref": "setups", "memo_symbols": [] },
+    { "strategy_id": "MEAN_REVERSION", "name": "Mean reversion", "book": "TRADE", "horizon_floor_days": 7, "max_mode": "PAPER", "rules_ref": "setups", "memo_symbols": [] }
   ],
-  "note": "max_mode above is further capped by system mode; PH1-PH3 the whole system runs OBSERVE (spec §8.2)."
+  "note": "max_mode above is further capped by both system mode and the strategy's own phase (strategy_phase table, spec Part 9); PH1-PH3 the whole system ran OBSERVE (spec §8.2). memo_symbols maps an INVEST strategy to the memos its zone crossings act on — a builder's-choice config field, not part of the frozen memo contract (spec §10.1); see DECISIONS.md."
 }

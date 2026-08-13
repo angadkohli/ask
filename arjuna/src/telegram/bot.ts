@@ -132,9 +132,28 @@ export async function handleCommand(text: string): Promise<void> {
       await sendTelegram(memo.body.slice(0, 3500));
       return;
     }
-    case '/setup':
-      await sendTelegram('No Setup Cards on file. TRADE book opens at PAPER (PH6) — out of scope in this sprint.');
+    case '/setup': {
+      const { loadSetups, setupTradeable } = await import('../setupslib/loader.js');
+      const path = await import('node:path');
+      const setupsDir = path.resolve(process.cwd(), 'setups');
+      const { setups } = loadSetups(setupsDir);
+      if (!arg) {
+        const lines = setups.map((s) => `${s.id}: ${s.symbol} ${s.setup_type} R/R ${s.risk_reward} (expires ${s.expiry})`);
+        await sendTelegram(lines.join('\n') || 'No Setup Cards on file. No card, no trade.');
+        return;
+      }
+      const card = setups.find((s) => s.id === arg);
+      if (!card) {
+        await sendTelegram(`No Setup Card '${arg}' on file.`);
+        return;
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      const status = setupTradeable(card, today);
+      await sendTelegram(
+        `${card.id}: ${card.symbol} ${card.setup_type}\nEntry ${card.entry_low}-${card.entry_high} · Stop ${card.stop} · Target ${card.target} · R/R ${card.risk_reward}\nHolding window ${card.holding_window_days}d · Invalidation: ${card.invalidation_condition}\nTradeable: ${status.tradeable ? 'yes' : `no (${status.reason})`}`
+      );
       return;
+    }
     case '/report':
       await sendTelegram(await buildMorningReport(), { kind: 'morning_report_manual' });
       return;
@@ -207,9 +226,35 @@ export async function handleCommand(text: string): Promise<void> {
       }
       return;
     }
-    case '/reconcile':
-      await sendTelegram('Reconciliation arrives with the PH4 ledger + broker read access. Nothing to reconcile in OBSERVE.');
+    case '/reconcile': {
+      // /reconcile <SYM1> <qty1> <SYM2> <qty2> ... — owner types what their
+      // broker/demat actually shows (no broker read access exists — PH8).
+      // ANY mismatch → UNRECONCILED + execution_lock (I3/I4).
+      if (args.length === 0 || args.length % 2 !== 0) {
+        await sendTelegram('Usage: /reconcile <SYM> <qty> [<SYM> <qty> ...] — list every symbol your broker shows, including zero-qty ones you expect to be flat.');
+        return;
+      }
+      const { runReconciliation } = await import('../portfolio/reconcileService.js');
+      const holdings: Array<{ symbol: string; qty: number }> = [];
+      for (let i = 0; i < args.length; i += 2) {
+        const qty = Number(args[i + 1]);
+        if (Number.isNaN(qty)) {
+          await sendTelegram(`Bad quantity for ${args[i]}: ${args[i + 1]}`);
+          return;
+        }
+        holdings.push({ symbol: args[i].toUpperCase(), qty });
+      }
+      const result = await runReconciliation(holdings);
+      if (result.clean) {
+        await sendTelegram(`✅ Reconciliation clean. ${holdings.length} symbols matched. Execution lock cleared.`);
+      } else {
+        const lines = result.mismatches.map((m) => `${m.symbol}: derived ${m.derivedQty} vs actual ${m.actualQty} (diff ${m.diff > 0 ? '+' : ''}${m.diff})`);
+        await sendTelegram(
+          `🚨 UNRECONCILED. Execution lock engaged (I3/I4).\n${lines.join('\n')}\nResolve with a correcting entry, then re-run /reconcile.`
+        );
+      }
       return;
+    }
     case '/halt':
       // I8: /halt kill switch persists restarts (DB flag)
       await setFlag('halted', 'true', '/halt');
@@ -271,13 +316,52 @@ export async function handleCommand(text: string): Promise<void> {
       return;
     }
     default: {
-      // Plain ACTED/SKIPPED replies attach to the latest journal row (§7.0)
-      if (/^(acted|skipped)\b/i.test(text)) {
-        await query(
-          `UPDATE journal SET human_response=$1, responded_at=now()
-           WHERE id=(SELECT id FROM journal WHERE kind IN ('instant','message') ORDER BY sent_at DESC LIMIT 1)`,
-          [text]
+      // Plain ACTED/SKIPPED replies attach to the latest journal row (§7.0).
+      // If that row is a live_signal alert (has a decision_record_id), ACTED
+      // additionally creates a status='pending' transaction from the
+      // decision_record's sizing (spec §6.3) — reconciliation promotes it.
+      const actedMatch = text.match(/^acted\b\s*(\S+)?/i);
+      const skippedMatch = text.match(/^skipped\b/i);
+      if (actedMatch || skippedMatch) {
+        const latest = await query<{
+          id: number;
+          decision_record_id: number | null;
+          memo_symbol: string | null;
+        }>(
+          `SELECT id, decision_record_id, memo_symbol FROM journal
+           WHERE kind IN ('instant','message','live_signal') ORDER BY sent_at DESC LIMIT 1`
         );
+        const row = latest.rows[0];
+        if (row) {
+          await query(`UPDATE journal SET human_response=$1, responded_at=now() WHERE id=$2`, [text, row.id]);
+        }
+        if (actedMatch && row?.decision_record_id) {
+          const dr = await query<{ proposal_json: { symbol: string; side: 'BUY' | 'SELL' }; sizing_trace: { qty: number } | null; strategy_id: string | null; forecast_id: number | null; memo_version: string | null }>(
+            `SELECT proposal_json, sizing_trace, strategy_id, forecast_id, memo_version FROM decision_records WHERE id=$1`,
+            [row.decision_record_id]
+          );
+          const d = dr.rows[0];
+          const fillPrice = Number(actedMatch[1]);
+          if (d && d.sizing_trace?.qty && !Number.isNaN(fillPrice)) {
+            const { createPendingTransaction } = await import('../portfolio/ledger.js');
+            const txnId = await createPendingTransaction({
+              symbol: d.proposal_json.symbol,
+              side: d.proposal_json.side,
+              qty: d.sizing_trace.qty,
+              price: fillPrice,
+              strategyId: d.strategy_id,
+              forecastId: d.forecast_id,
+              memoVersion: d.memo_version,
+              mode: 'LIVE_SIGNAL',
+            });
+            await query(`UPDATE decision_records SET approval='HUMAN_ACTED', outcome_ref=$2 WHERE id=$1`, [row.decision_record_id, String(txnId)]);
+            await sendTelegram(`Logged. Pending transaction #${txnId} created — confirm with /reconcile once your broker shows it.`);
+            return;
+          }
+        }
+        if (skippedMatch && row?.decision_record_id) {
+          await query(`UPDATE decision_records SET approval='HUMAN_SKIPPED' WHERE id=$1`, [row.decision_record_id]);
+        }
         await sendTelegram('Logged.');
         return;
       }

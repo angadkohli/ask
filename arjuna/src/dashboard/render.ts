@@ -58,6 +58,7 @@ export function page(title: string, active: string, body: string, mode: string):
     ['home', '/app', 'Home'],
     ['forecasts', '/app/forecasts', 'Forecasts'],
     ['journal', '/app/journal', 'Journal'],
+    ['portfolio', '/app/portfolio', 'Portfolio'],
   ]
     .map(([key, href, label]) => `<a href="${href}" class="${active === key ? 'active' : ''}">${label}</a>`)
     .join('');

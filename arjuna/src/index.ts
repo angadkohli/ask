@@ -9,6 +9,8 @@ import { startClock } from './scheduler.js';
 import { startBot } from './telegram/bot.js';
 import { dashboardRouter } from './dashboard/router.js';
 import { sendTelegram } from './telegram/send.js';
+import { ensureDefaultAccount } from './portfolio/ledger.js';
+import { ensurePaperAccount } from './intelligence/paperEngine.js';
 
 async function main(): Promise<void> {
   assertNoLiveAuto(); // I8: any signed-intent value is refused in PH1-PH3
@@ -21,6 +23,8 @@ async function main(): Promise<void> {
 
   await runMigrations();
   log.info('boot', 'migrations ok');
+  await ensureDefaultAccount();
+  await ensurePaperAccount();
 
   startBot();
   startClock();

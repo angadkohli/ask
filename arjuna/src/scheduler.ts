@@ -27,6 +27,12 @@ import { latestQuote } from './ingest/marketData.js';
 import { num, pct } from './util/text.js';
 import { RUNGS } from './deterministic/sources.js';
 import { canonicalUrl } from './util/text.js';
+import { scanForSignals } from './intelligence/signalScanner.js';
+import { writeSnapshot } from './portfolio/snapshots.js';
+import { fillDueRejectionCounterfactuals } from './intelligence/rejectionReview.js';
+import { refreshAnnualScenarioForecasts } from './intelligence/forecastsExtended.js';
+import { computeAllGateStatuses } from './intelligence/gateStatus.js';
+import { DEFAULT_ACCOUNT_ID } from './portfolio/ledger.js';
 
 const TZ = { timezone: 'Asia/Kolkata' };
 
@@ -117,6 +123,15 @@ async function fiiDiiWorker(): Promise<void> {
   );
 }
 
+/** Nightly portfolio worker (PH4): snapshot (both accounts), rejection
+ * 90-day counterfactuals, gate status/promotion/demotion checks. */
+async function portfolioNightlyWorker(): Promise<void> {
+  await writeSnapshot(DEFAULT_ACCOUNT_ID).catch((e) => log.warn('portfolio', `snapshot primary: ${(e as Error).message}`));
+  await writeSnapshot(`${DEFAULT_ACCOUNT_ID}_paper`).catch((e) => log.warn('portfolio', `snapshot paper: ${(e as Error).message}`));
+  await fillDueRejectionCounterfactuals();
+  await computeAllGateStatuses();
+}
+
 async function monthlyWorker(): Promise<void> {
   const stats = await query<{ kind: string; n: string }>(
     `SELECT kind, count(*) AS n FROM journal WHERE sent_at > now() - interval '30 days' GROUP BY kind ORDER BY n DESC`
@@ -151,6 +166,7 @@ export function startClock(): void {
     if (!inMarketSession()) return; // 09:15-15:30 guard
     await fetchAndStoreQuotes([...UNIVERSE.india, ...memoSymbols()], 'in_session');
     await runPriceCycle();
+    await scanForSignals(); // PH6/PH7: zone crossings → paper fills or live-signal alerts
   }), TZ);
   cron.schedule('*/30 9-16 * * 1-5', job('nse_filings', ingestFilingsAll), TZ);
   cron.schedule('0 */2 * * *', job('news_rss', async () => {
@@ -184,6 +200,8 @@ export function startClock(): void {
     await computeBaseRates();
     await caScan();
   }), TZ);
+  cron.schedule('30 23 * * *', job('portfolio_nightly', portfolioNightlyWorker), TZ); // PH4: snapshots, rejection review, gates
+  cron.schedule('0 3 * * *', job('forecasts_extended', refreshAnnualScenarioForecasts), TZ); // PH4: F-D refresh
   cron.schedule('0 9 1 * *', job('monthly', monthlyWorker), TZ);
-  log.info('clock', 'all 16 workers scheduled (IST)');
+  log.info('clock', 'all 18 workers scheduled (IST)');
 }

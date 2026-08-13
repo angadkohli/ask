@@ -140,3 +140,46 @@ dashboardRouter.get('/app/journal', async (req, res) => {
   `, env.MODE_DEFAULT)
   );
 });
+
+dashboardRouter.get('/app/portfolio', async (req, res) => {
+  if (!requireAuth(req, res)) return;
+  const snap = await query<{
+    snap_date: string;
+    nav: string;
+    weights: Record<string, number>;
+    sector_exposure: Record<string, number>;
+    strategy_exposure: Record<string, number>;
+    realized_pnl: string;
+    unrealized_pnl: string;
+    headroom: Record<string, number>;
+  }>(
+    `SELECT snap_date::text, nav, weights, sector_exposure, strategy_exposure, realized_pnl, unrealized_pnl, headroom
+     FROM portfolio_snapshots ORDER BY snap_date DESC LIMIT 1`
+  );
+  const s = snap.rows[0];
+  const history = await query<{ snap_date: string; nav: string }>(
+    `SELECT snap_date::text, nav FROM portfolio_snapshots ORDER BY snap_date DESC LIMIT 30`
+  );
+  const pending = await query<{ symbol: string; side: string; qty: string; price: string; created_at: Date }>(
+    `SELECT symbol, side, qty, price, created_at FROM transactions WHERE status='pending' ORDER BY created_at DESC LIMIT 20`
+  );
+  const gates = await query<{ strategy_id: string; phase: string; note: string | null; promoted_at: Date }>(
+    `SELECT strategy_id, phase, note, promoted_at FROM strategy_phase ORDER BY strategy_id`
+  );
+  res.send(
+    page('Portfolio · ARJUNA', 'portfolio', `
+    <h1>Portfolio</h1>
+    ${s
+      ? `<section class="scoreboard mono">NAV ₹${esc(num(Number(s.nav)))} (${esc(s.snap_date)})<br>
+         Realized P&L ₹${esc(num(Number(s.realized_pnl)))} · Unrealized ₹${esc(num(Number(s.unrealized_pnl)))}</section>
+      <section><h2>Weights</h2><ul class="list mono">${Object.entries(s.weights ?? {}).map(([sym, w]) => `<li>${esc(sym)}: ${(w as number).toFixed(1)}%</li>`).join('') || '<li>no positions</li>'}</ul></section>
+      <section><h2>Sector exposure</h2><ul class="list mono">${Object.entries(s.sector_exposure ?? {}).map(([sec, w]) => `<li>${esc(sec)}: ${(w as number).toFixed(1)}%</li>`).join('') || '<li>none</li>'}</ul></section>
+      <section><h2>Strategy exposure</h2><ul class="list mono">${Object.entries(s.strategy_exposure ?? {}).map(([st, w]) => `<li>${esc(st)}: ${(w as number).toFixed(1)}%</li>`).join('') || '<li>none</li>'}</ul></section>
+      <section><h2>Headroom vs portfolio_rules.md</h2><ul class="list mono">${Object.entries(s.headroom ?? {}).map(([k, v]) => `<li>${esc(k)}: ${(v as number).toFixed(1)}%</li>`).join('') || '<li>none</li>'}</ul></section>`
+      : `<p class="empty">No snapshot yet — the nightly snapshot worker writes the first one after any confirmed transaction exists.</p>`}
+    <section><h2>NAV history (30d)</h2><ul class="list mono">${history.rows.map((h) => `<li>${esc(h.snap_date)}: ₹${esc(num(Number(h.nav)))}</li>`).join('') || '<li>none</li>'}</ul></section>
+    <section><h2>Pending transactions</h2><ul class="list mono">${pending.rows.map((p) => `<li>${p.created_at.toISOString().slice(0, 16)} ${esc(p.side)} ${esc(String(p.qty))} ${esc(p.symbol)} @ ${esc(String(p.price))}</li>`).join('') || '<li>none — /reconcile confirms pending fills</li>'}</ul></section>
+    <section><h2>Strategy phase / gate status</h2><ul class="list mono">${gates.rows.map((g) => `<li>${esc(g.strategy_id)}: ${esc(g.phase)}${g.note ? ' — ' + esc(g.note) : ''}</li>`).join('') || '<li>all strategies start at PH4</li>'}</ul></section>
+  `, env.MODE_DEFAULT)
+  );
+});
