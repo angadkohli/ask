@@ -1,0 +1,11 @@
+{
+  "equityTargetPct": 80,
+  "schemes": [
+    { "code": "120716", "label": "UTI Nifty 50 Index Growth Direct", "bucket": "equity" },
+    { "code": "119063", "label": "HDFC Index Nifty 50 Direct Growth", "bucket": "equity" },
+    { "code": "120684", "label": "Parag Parikh Flexi Cap Direct Growth", "bucket": "equity" },
+    { "code": "119528", "label": "ICICI Pru Nifty Next 50 Index Direct", "bucket": "equity" },
+    { "code": "119523", "label": "ICICI Pru Corporate Bond Direct Growth", "bucket": "debt" }
+  ],
+  "note": "PLACEHOLDER scheme codes — owner must replace with their actual 5 SIP scheme codes from AMFI NAVAll.txt (first column). Drift math activates once codes are correct."
+}

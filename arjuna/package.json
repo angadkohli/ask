@@ -1,0 +1,36 @@
+{
+  "name": "arjuna",
+  "version": "0.3.2",
+  "private": true,
+  "description": "ARJUNA — intelligence + decision-support system (spec v3.2). OBSERVE mode. Not advice.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "migrate": "node dist/migrate.js",
+    "test": "vitest run",
+    "check:wall": "node scripts/check-llm-wall.mjs",
+    "check:dashboard": "node scripts/check-dashboard-readonly.mjs",
+    "ci": "npm run check:wall && npm run check:dashboard && npm run build && npm test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.60.0",
+    "express": "^4.21.2",
+    "node-cron": "^3.0.3",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.10.0",
+    "@types/node-cron": "^3.0.11",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
